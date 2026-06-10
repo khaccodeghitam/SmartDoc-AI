@@ -12,6 +12,7 @@ import streamlit as st
 from src.config import (
     OLLAMA_BASE_URL,
     OLLAMA_MODEL,
+    SCORING_MODEL,
     FALLBACK_MODELS,
     SCORING_MAX_DOCS,
     SCORING_EXCERPT_CHARS,
@@ -112,11 +113,8 @@ class OllamaInferenceEngine:
         )
 
     def _get_scoring_llm(self) -> OllamaLLM:
-        """Use a tiny model for scoring to minimize latency (0.5b is perfect for this)."""
-        # Prefer the 0.5b model for near-instant scoring on CPU
-        scoring_model = "qwen2.5:0.5b" 
         return OllamaLLM(
-            model=scoring_model,
+            model=SCORING_MODEL,
             base_url=OLLAMA_BASE_URL,
             temperature=0.0,
             num_gpu=99,

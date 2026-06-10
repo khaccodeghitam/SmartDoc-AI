@@ -478,6 +478,42 @@ html, body, [class*="css"] {
     border-color: rgba(152, 186, 255, 0.45) !important;
 }
 
+/* Popover trigger used for the QA model picker */
+div[data-testid="stPopover"] > button,
+div[data-testid="stPopover"] > div > button,
+div[data-testid="stPopover"] button[aria-expanded],
+div[data-testid="stPopover"] [role="button"],
+div[data-testid="stPopover"] button,
+div[data-testid="stPopover"] button * {
+    background: rgba(17, 26, 46, 0.96) !important;
+    border: 1px solid rgba(130, 160, 236, 0.34) !important;
+    border-radius: 12px !important;
+    color: #f3f7ff !important;
+    -webkit-text-fill-color: #f3f7ff !important;
+    box-shadow: none !important;
+}
+
+div[data-testid="stPopover"] > button:hover,
+div[data-testid="stPopover"] > div > button:hover,
+div[data-testid="stPopover"] button[aria-expanded]:hover,
+div[data-testid="stPopover"] [role="button"]:hover,
+div[data-testid="stPopover"] button:hover {
+    background: rgba(25, 37, 64, 0.98) !important;
+    border-color: rgba(152, 186, 255, 0.55) !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    box-shadow: none !important;
+}
+
+div[data-testid="stPopover"] > button *,
+div[data-testid="stPopover"] > div > button *,
+div[data-testid="stPopover"] button[aria-expanded] *,
+div[data-testid="stPopover"] button * {
+    color: #f3f7ff !important;
+    -webkit-text-fill-color: #f3f7ff !important;
+    opacity: 1 !important;
+}
+
 .stTextArea textarea,
 [data-baseweb="input"] input {
     background: rgba(13, 22, 45, 0.82) !important;

@@ -12,7 +12,7 @@ import uuid
 
 import streamlit as st
 
-from src.config import APP_TITLE, DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, DEFAULT_TOP_K, OLLAMA_MODEL
+from src.config import APP_TITLE, DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, DEFAULT_TOP_K, FALLBACK_MODELS, OLLAMA_MODEL
 from src.data_layer.conversation_store import (
     save_persistent_history, load_persistent_history,
     save_app_session, load_app_session,
@@ -93,6 +93,28 @@ def _init_state() -> None:
     st.session_state.setdefault("qa_submit_requested", False)
     st.session_state.setdefault("co_rag_enabled", True)
     st.session_state.setdefault("session_reset_counter", 0)
+
+
+def _get_qa_model_options() -> list[str]:
+    options: list[str] = []
+    for model_name in (OLLAMA_MODEL, *FALLBACK_MODELS):
+        if model_name not in options:
+            options.append(model_name)
+
+    for fallback_model in st.session_state.get("sticky_fallbacks", []):
+        if fallback_model not in options:
+            options.append(fallback_model)
+
+    return options
+
+
+def _describe_qa_model(model_name: str) -> str:
+    notes = {
+        "qwen2.5:1.5b": "Nhanh nhất, nhẹ hơn, hợp câu hỏi ngắn hoặc máy yếu.",
+        "qwen2.5:3b": "Cân bằng tốt giữa tốc độ và chất lượng cho đa số câu hỏi.",
+        "qwen2.5:7b": "Mạnh nhất về chất lượng, nhưng tốc độ chậm nhất.",
+    }
+    return notes.get(model_name, "Model mặc định từ cấu hình; tốc độ/chất lượng phụ thuộc máy và cấu hình Ollama.")
 
 
 def _clear_pending_qa_state() -> None:
@@ -1315,6 +1337,31 @@ def main() -> None:
                 "Nhập câu hỏi", placeholder="Ví dụ: Có bao nhiêu bài tập trong tài liệu này?",
                 height=80, key="qa_query",
             )
+            qa_model_options = _get_qa_model_options()
+            current_model = st.session_state.get("active_model", OLLAMA_MODEL)
+            if current_model not in qa_model_options:
+                current_model = qa_model_options[0]
+                st.session_state["active_model"] = current_model
+
+            model_picker_col, _ = st.columns([0.38, 0.62], gap="small")
+            with model_picker_col:
+                with st.popover(f"Model: {current_model}"):
+                    st.caption("Chọn model cho các lượt hỏi tiếp theo")
+                    for model_name in qa_model_options:
+                        option_key = re.sub(r"[^a-zA-Z0-9_]+", "_", model_name).strip("_")
+                        option_cols = st.columns([0.42, 0.58], gap="small")
+                        with option_cols[0]:
+                            if st.button(
+                                model_name,
+                                key=f"qa_model_pick_{option_key}",
+                                use_container_width=True,
+                                type="primary" if model_name == current_model else "secondary",
+                            ):
+                                st.session_state["active_model"] = model_name
+                                st.rerun()
+                        with option_cols[1]:
+                            st.caption(_describe_qa_model(model_name))
+                    st.caption("Đổi model chỉ ảnh hưởng cho các lượt hỏi tiếp theo trong phiên hiện tại.")
             action_col_ask, action_col_pause, _ = st.columns([0.23, 0.05, 0.72], gap="small")
             action_col_ask.button(
                 "Tranh luận / So sánh AI" if co_rag_enabled else "Hỏi nhanh với RAG",

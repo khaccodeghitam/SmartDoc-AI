@@ -55,7 +55,7 @@ class CoRAGChainManager:
     ) -> None:
         self.vector_store_idx = index_dir
         self.model_engine = model_engine
-        self.max_rounds = 2  # 2 rounds: assess round1 → fetch round2 → synthesize (4 LLM calls total = ~4min)
+        self.max_rounds = max(2, int(max_rounds))
         self.top_k = top_k
         self._faiss_store = None
 
@@ -74,27 +74,15 @@ class CoRAGChainManager:
             # Never break QA flow if UI progress callback fails.
             pass
 
-    def _is_explicit_sufficient_signal(self, assessment: str, question: str, context: list[str]) -> bool:
-        """Accept SUFFICIENT if present in the first few words, or if keywords match strongly."""
+    def _is_explicit_sufficient_signal(self, assessment: str) -> bool:
+        """Only accept explicit SUFFICIENT in the first line to avoid false early-stop."""
         normalized = (assessment or "").strip().upper()
         if not normalized:
             return False
 
-        # 1. Check for keyword SUFFICIENT in the first line
+        # Check for explicit signal in the first line only.
         first_line = normalized.splitlines()[0].strip()
-        if _SUFFICIENT_SIGNAL in first_line:
-            return True
-            
-        # 2. Heuristic Early Exit: Check if context already contains core keywords of the question
-        q_keywords = [w.lower() for w in question.split() if len(w) > 3]
-        if q_keywords:
-            full_context_text = "\n".join(context).lower()
-            matches = sum(1 for kw in q_keywords if kw in full_context_text)
-            # If 70% of keywords found, consider it likely sufficient to stop looping
-            if matches / len(q_keywords) >= 0.7:
-                return True
-
-        return False
+        return _SUFFICIENT_SIGNAL in first_line
 
     def _retrieve_and_format_chunks(
         self,
@@ -212,16 +200,8 @@ class CoRAGChainManager:
         for round_num in range(2, self.max_rounds + 1):
             if self._is_cancelled(stop_signal):
                 raise RuntimeError("Co-RAG cancelled by user.")
-            # 1. Heuristic Early Exit FIRST (No LLM call yet)
-            q_keywords = [w.lower() for w in question_text.split() if len(w) > 3]
-            if q_keywords:
-                full_context_text = "\n".join(accumulated_context).lower()
-                matches = sum(1 for kw in q_keywords if kw in full_context_text)
-                if matches / len(q_keywords) >= 0.8:  # Strict 80% keyword match
-                    self._notify_progress(progress_callback, "Thuật toán phát hiện đã đủ từ khóa quan trọng, bỏ qua bước AI đánh giá để tăng tốc...")
-                    break
-
-            # 2. Only if heuristic fails, ask LLM (this saves 1-2 minutes if heuristic matches)
+            # Ask LLM assessor explicitly; avoid keyword heuristic early-stop because it can
+            # incorrectly terminate when token overlap is high but evidence is still incomplete.
             self._notify_progress(
                 progress_callback,
                 f"Vòng {round_num - 1}: đang đánh giá mức độ đủ thông tin...",
@@ -239,7 +219,7 @@ class CoRAGChainManager:
                 llm_assessment=assessment,
             ) # dùng để lưu lại assessment của vòng trước
 
-            if self._is_explicit_sufficient_signal(assessment, question_text, accumulated_context):
+            if self._is_explicit_sufficient_signal(assessment):
                 self._notify_progress(progress_callback, "AI xác nhận ngữ cảnh đã đủ, kết thúc truy xuất sớm...")
                 break
 
@@ -271,7 +251,7 @@ class CoRAGChainManager:
         # Trả lời vòng cuối
         if self._is_cancelled(stop_signal):
             raise RuntimeError("Co-RAG cancelled by user.")
-        self._notify_progress(progress_callback, "Đang tổng hợp và tóm tắt câu trả lời cuối...")
+        self._notify_progress(progress_callback, "Đang tổng hợp và trả lời chi tiết cuối cùng...")
         final_prompt = build_corag_final_prompt(
             question=question_text,
             contexts=accumulated_context,

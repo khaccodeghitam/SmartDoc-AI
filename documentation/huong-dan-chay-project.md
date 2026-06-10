@@ -46,16 +46,11 @@ Co 3 lua chon model tuy theo kha nang may tinh:
 ollama pull qwen2.5:7b
 ```
 
-**Tuy chon 2: Model nhon vua phu (khuyen nghi cho phan lon may)**
-```powershell
-ollama pull qwen2.5:3b
-```
-
-**Tuy chon 3: Model nhe va nhanh - cai ca 3 model (khuyen nghi cho may yeu)**
+**Tuy chon 2: Model nhe va nhanh - cai ca 3 model (khuyen nghi cho may yeu)**
 ```powershell
 ollama pull qwen2.5:3b
 ollama pull qwen2.5:1.5b
-ollama pull qwen2.5:0.5b
+ollama pull qwen2.5:7b
 ```
 
 ### 4.3 Chon model de chay ung dung
@@ -65,15 +60,14 @@ Sau khi cai Ollama model, can cap nhat file `src/config.py` de chon model chay:
 1. Mo file `src/config.py`
 2. Tim dong: `OLLAMA_MODEL = ...`
 3. Thay bang model muon chay:
-   - `qwen2.5:7b` - chat luong cao, toc do chap
+   - `qwen2.5:7b` - manh nhat ve chat luong, nhung cham nhat
    - `qwen2.5:3b` - can bang, khuyen nghi
    - `qwen2.5:1.5b` - nhe va nhanh
-   - `qwen2.5:0.5b` - toi gian, chi test
 
 **Vi du:**
 ```python
-OLLAMA_MODEL = "qwen2.5:3b"  # Chang day neu dung model 3b
-FALLBACK_MODELS = ["qwen2.5:1.5b", "qwen2.5:0.5b"]  # Cac model du phong neu model chinh thua
+OLLAMA_MODEL = "qwen2.5:1.5b"  # Model chinh hien tai
+FALLBACK_MODELS = ["qwen2.5:3b", "qwen2.5:7b"]  # Cac model du phong neu model chinh thua
 ```
 
 ## 5. Chay ung dung Streamlit
@@ -144,6 +138,7 @@ cd "D:\sinh vien\OSSD\project"
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ollama pull qwen2.5:3b
+ollama pull qwen2.5:7b
 python -m streamlit run app.py
 ```
 
@@ -154,7 +149,7 @@ cd "D:\sinh vien\OSSD\project"
 pip install -r requirements.txt
 ollama pull qwen2.5:3b
 ollama pull qwen2.5:1.5b
-ollama pull qwen2.5:0.5b
+ollama pull qwen2.5:7b
 python -m streamlit run app.py
 ```
 

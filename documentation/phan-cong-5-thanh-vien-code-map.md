@@ -124,130 +124,52 @@ Buoc 5. UI hien thi:
 
 ---
 
-## 4) Bang chia 20 chuc nang (10 cot loi + 10 phat trien)
+## 4) Bảng phân công 20 chức năng — 4 thành viên
 
-Nguyen tac:
+Nguyên tắc phân công:
 
-- Moi thanh vien 4 chuc nang
-- Moi muc co module/ham dang su dung trong cau truc moi
+- Nhóm có 4 thành viên: `Thịnh`, `Tiến`, `Hạnh`, `Thiện`.
+- Mỗi thành viên đảm nhiệm 5 chức năng (tổng 20 chức năng).
 
-## TV1 - Tuan Tai (4 chuc nang)
 
-### [Cot loi #1] Upload va xu ly file
 
-- `src/data_layer/pdf_document_storage.py::save_uploaded_file`
-- `src/data_layer/pdf_document_storage.py::load_documents`
+## Thịnh (5 chức năng — quan trọng nhất)
 
-### [Cot loi #2] Chunking tai lieu
+- `src/application/corag_chain_manager.py::CoRAGChainManager` — triển khai, điều phối vòng truy xuất đa vòng và đánh giá đủ/không đủ.
+- `src/model_layer/ollama_inference_engine.py::OllamaInferenceEngine.generate` — tích hợp LLM, fallback và tối ưu gọi model.
+- `src/model_layer/ollama_inference_engine.py::self_rag_confidence_score` — triển khai Self-RAG scoring và tối ưu prompt chấm điểm.
+- `src/data_layer/faiss_vector_store.py::search_similar_chunks` — tối ưu tìm kiếm hybrid (FAISS + BM25) và rerank.
+- `src/application/prompt_engineering.py::build_corag_final_prompt` & `build_rag_prompt` — đảm bảo ràng buộc ngôn ngữ, anti-repetition, và cấu trúc trả lời.
 
-- `src/application/document_processing_pipeline.py::ingest_document`
 
-### [Phat trien #1] Ho tro DOCX
+## Tiến (5 chức năng — backend ingestion & embeddings)
 
-- `src/data_layer/pdf_document_storage.py::load_docx`
+- `src/application/document_processing_pipeline.py::ingest_multiple_uploaded_files` — pipeline ingest nhiều file.
+- `src/data_layer/pdf_document_storage.py::save_uploaded_file` và `load_documents` — lưu/đọc file uploaded.
+- `src/data_layer/multilingual_mpnet_embeddings.py::build_embedder` — cấu hình embedder đa ngôn ngữ.
+- `src/data_layer/faiss_vector_store.py::build_and_save_faiss_index` & `update_faiss_index` — xây dựng/cập nhật index FAISS.
+- `src/application/document_processing_pipeline.py::ingest_document` — chiến lược chunking và enrich metadata.
 
-### [Phat trien #3] Xoa du lieu tam
-**Cau hoi 3: Them nut xoa lich su**
 
-**Button "Clear History":**
-- `src/presentation/streamlit_app.py::_render_chat_sidebar` (L751) — hien thi button "Clear History"
-- `src/presentation/streamlit_app.py` L754–L757 — nut Clear History, click → set `confirm_clear_history_status = True`
-- `src/presentation/streamlit_app.py` L758–L759 — confirmation dialog: `st.warning("Ban co chac chan...")`
-- `src/presentation/streamlit_app.py` L760–L795 — 2 cot "Dong y xoa" / "Huy"
-- `src/presentation/streamlit_app.py` L769 — `st.session_state["chat_history"] = []` → xoa lich su
-- `src/presentation/streamlit_app.py::save_persistent_history` L772 — luu lich su rong xuong file JSON
+## Thiện (5 chức năng — retrieval, rerank, conversation flow)
 
-**Button "Clear Vector Store":**
-- `src/data_layer/faiss_vector_store.py::clear_vector_store_data` (L87) — xoa file trong data/raw + data/index, tra ve so luong da xoa
-- `src/presentation/streamlit_app.py` L951–L954 — nut "Clear Vector Store + trang thai", click → set `confirm_clear_status = True`
-- `src/presentation/streamlit_app.py` L955–L956 — confirmation dialog: `st.warning("Ban co chac chan muon xoa toan bo file da upload...")`
-- `src/presentation/streamlit_app.py` L957–L983 — 2 cot "Dong y xoa" / "Huy"
-- `src/presentation/streamlit_app.py` L959 — goi `clear_vector_store_data()` → xoa FAISS index + raw files
+- `src/application/rag_chain_manager.py::RAGChainManager.ask` — luồng Basic RAG, tạo prompt 1-shot và thu thập contexts.
+- `src/data_layer/faiss_vector_store.py::rerank_docs` — cross-encoder re-ranking và balance by source.
+- `src/data_layer/faiss_vector_store.py::search_vector_only_chunks` — baseline vector-only retrieval.
+- `src/application/query_rewriter.py::rewrite_query_with_history` & `is_follow_up_query` — xử lý truy vấn hội thoại + rewrite.
+- `src/model_layer/ollama_inference_engine.py::_heuristic_confidence_score` (hỗ trợ đánh giá và blending điểm).
 
-### [Phat trien #10] Advanced RAG / Self-RAG
 
-- `src/application/corag_chain_manager.py::CoRAGChainManager`
-- `src/model_layer/ollama_inference_engine.py::self_rag_confidence_score`
+## Hạnh (5 chức năng)
 
-## TV2 - Huynh (4 chuc nang)
+- `src/presentation/streamlit_app.py::_render_chat_sidebar` — UI sidebar, nút Clear History, Clear Vector Store (UI wiring và help text).
+- `src/presentation/streamlit_app.py::_append_chat` & `src/data_layer/conversation_store.py::save_persistent_history` — helper lưu chat (phần UI/UX, không core retrieval logic).
+- `src/presentation/streamlit_app.py::_render_sources` — render citation / nguồn (UI phần hiển thị nguồn trích dẫn).
+ - `scripts/inspect_index.py` và các test helpers (`tests/test_rag_deterministic.py`) — chạy test cơ bản và script kiểm tra index.
+ - Hỗ trợ test UI/Smoke: chạy Streamlit smoke test và xác nhận luồng Q&A (kiểm thử nhẹ, không chỉnh sửa docs).
 
-### [Cot loi #3] Embedding da ngon ngu
 
-- `src/data_layer/multilingual_mpnet_embeddings.py::build_embedder`
-
-### [Cot loi #4] FAISS store + search
-
-- `src/data_layer/faiss_vector_store.py::build_and_save_faiss_index`
-- `src/data_layer/faiss_vector_store.py::load_faiss_index`
-
-### [Phat trien #4] Cai thien chunk strategy
-
-- `src/application/document_processing_pipeline.py::evaluate_chunk_strategies`
-
-### [Phat trien #8] Multi-document metadata enrich
-
-- `src/data_layer/pdf_document_storage.py::enrich_chunks_metadata`
-
-## TV3 (4 chuc nang)
-
-### [Cot loi #5] Document Q&A phan retrieval context
-
-- `src/application/rag_chain_manager.py::RAGChainManager.ask`
-
-### [Cot loi #6] Tich hop LLM local qua Ollama
-
-- `src/model_layer/ollama_inference_engine.py::OllamaInferenceEngine.generate`
-
-### [Phat trien #7] Hybrid search
-
-- `src/data_layer/faiss_vector_store.py::search_similar_chunks`
-
-### [Phat trien #9] Re-ranking voi Cross-Encoder
-
-- `src/data_layer/faiss_vector_store.py::rerank_docs`
-
-## TV4 (4 chuc nang)
-
-### [Cot loi #7] Prompt engineering + rang buoc
-
-- `src/application/prompt_engineering.py::build_rag_prompt`
-- `src/application/prompt_engineering.py::build_corag_final_prompt`
-
-### [Cot loi #8] Nhan dien ngon ngu va phan hoi phu hop
-
-- `src/application/prompt_engineering.py::detect_vietnamese`
-- `src/application/prompt_engineering.py::is_probably_english_query`
-
-### [Phat trien #6] Conversational RAG
-
-- `src/application/query_rewriter.py::is_follow_up_query`
-- `src/application/query_rewriter.py::rewrite_query_with_history`
-
-Luu y trang thai hien tai: module da co, nhung chua noi full vao luong Q&A trong UI.
-
-## TV5 - Nhi (4 chuc nang)
-
-### [Cot loi #9] OCR (Quet anh thanh van ban)
-
-- `src/application/document_processing_pipeline.py::ingest_document` (Phan tich block anh)
-- `src/data_layer/pdf_document_storage.py::extract_text_from_image`
-
-### [Cot loi #10] Error handling cho user
-
-- `src/presentation/streamlit_app.py::_to_user_error_message`
-
-### [Phat trien #2] Luu lich su hoi thoai
-
-- `src/data_layer/conversation_store.py::save_persistent_history`
-- `src/data_layer/conversation_store.py::load_persistent_history`
-- `src/presentation/streamlit_app.py::_append_chat`
-
-### [Phat trien #5] Citation / source tracking
-
-- `src/presentation/streamlit_app.py::_render_sources`
-
-Luu y trang thai hien tai: ham render da co, nhung chua duoc noi day du vao luong Q&A de hien citation end-to-end.
-
+Lưu ý trạng thái hiện tại: các module đều có code khung; phân công trên phản ánh các module đã tồn tại. Nếu bạn muốn swap task giữa thành viên (ví dụ Thịnh thêm nhiệm vụ rerank), mình sẽ điều chỉnh nhanh theo yêu cầu.
 ---
 
 ## 5) Vi du trace tham so (ban moi)

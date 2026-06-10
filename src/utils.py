@@ -47,6 +47,53 @@ def keyword_overlap_score(query: str, text: str) -> float:
     return len(overlap) / len(query_tokens)
 
 
+def _normalize_segment_key(text: str) -> str:
+    cleaned = re.sub(r"\s+", " ", (text or "").strip().lower())
+    cleaned = re.sub(r"^[\-\*•\d\)\.(\s]+", "", cleaned)
+    cleaned = re.sub(r"[\W_]+", " ", cleaned, flags=re.UNICODE)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _dedupe_repeated_answer_segments(text: str) -> str:
+    """Remove repeated bullets/paragraphs while preserving first occurrence order."""
+    if not text:
+        return text
+
+    lines = text.splitlines()
+    deduped_lines: list[str] = []
+    seen_bullets: set[str] = set()
+    seen_paragraphs: set[str] = set()
+
+    bullet_pattern = re.compile(r"^\s*(?:\d+[\.)]|[-*•])\s+(.+)$")
+
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            deduped_lines.append(line)
+            continue
+
+        bullet_match = bullet_pattern.match(stripped)
+        if bullet_match:
+            bullet_content = bullet_match.group(1).strip()
+            key = _normalize_segment_key(bullet_content)
+            if key and key in seen_bullets:
+                continue
+            if key:
+                seen_bullets.add(key)
+            deduped_lines.append(line)
+            continue
+
+        paragraph_key = _normalize_segment_key(stripped)
+        if len(paragraph_key) >= 40 and paragraph_key in seen_paragraphs:
+            continue
+        if len(paragraph_key) >= 40:
+            seen_paragraphs.add(paragraph_key)
+        deduped_lines.append(line)
+
+    compact = "\n".join(deduped_lines)
+    return re.sub(r"\n{3,}", "\n\n", compact).strip()
+
+
 def clean_generated_answer(answer: str) -> str:
     """Remove prompt echo / raw context blocks that some local models prepend."""
     text = (answer or "").strip()
@@ -116,6 +163,7 @@ def clean_generated_answer(answer: str) -> str:
                 text = tail
 
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    text = _dedupe_repeated_answer_segments(text)
     
     # Safeguard: if result starts with punctuation (comma, period, etc), likely over-trimmed
     if text and text[0] in ",.;:!?)":

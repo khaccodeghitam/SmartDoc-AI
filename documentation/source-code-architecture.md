@@ -53,8 +53,8 @@ src/
 | `DEFAULT_TOP_K`             | `5`                                                           | Số chunk truy xuất mặc định     |
 | `EMBEDDING_MODEL_NAME`      | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Model embedding                 |
 | `OLLAMA_BASE_URL`           | `http://localhost:11434`                                      | Endpoint Ollama                 |
-| `OLLAMA_MODEL`              | `qwen2.5:7b`                                                  | Model LLM chính                 |
-| `FALLBACK_MODELS`           | `(qwen2.5:1.5b, qwen2.5:0.5b)`                                | Model dự phòng khi lỗi/OOM      |
+| `OLLAMA_MODEL`              | `qwen2.5:1.5b`                                                | Model LLM chính                 |
+| `FALLBACK_MODELS`           | `(qwen2.5:3b, qwen2.5:7b)`                                    | Model dự phòng khi lỗi/OOM      |
 | `SCORING_MAX_DOCS`          | `8`                                                           | Số doc tối đa khi chấm tự tin   |
 | `SCORING_EXCERPT_CHARS`     | `180`                                                         | Độ dài trích đoạn cho scoring   |
 | `SCORING_CONTEXT_MAX_CHARS` | `1200`                                                        | Giới hạn độ dài context scoring |

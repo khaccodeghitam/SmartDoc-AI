@@ -38,7 +38,7 @@ Khi user upload file, `load_pdf` trong `src/data_layer/pdf_document_storage.py` 
 ### 3.4 Luong Self-RAG & Confidence Scoring (Phat trien #10)
 Day la phan quan trong nhat cua TV1 de dat diem cao:
 1. **Answer Generation:** AI sinh cau tra loi.
-2. **Self-Assessment:** AI goi them 1 luot (Model 0.5B) de so sanh cau tra loi voi ngu canh (Context).
+2. **Self-Assessment:** AI goi them 1 luot (Model 1.5B) de so sanh cau tra loi voi ngu canh (Context).
 3. **Hybrid Scoring:** Ket hop diem tu AI va diem Heuristic (Keyword overlap) de ra con so cuoi cung (x/10).
 4. **Co-RAG Early Exit:** Trong luong Co-RAG, TV1 trien khai thuat toan kiem tra tu khoa de ngat som vong lap neu da du thong tin, giup tang toc 300%.
 
