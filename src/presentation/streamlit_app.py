@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from datetime import datetime
 from concurrent.futures import Future, ThreadPoolExecutor
+import traceback
+import logging
 import html
 import inspect
 import re
@@ -41,6 +43,26 @@ from src.presentation.ui_config import (
 
 _CORAG_EXECUTOR = ThreadPoolExecutor(max_workers=2)
 _CORAG_JOBS: dict[str, dict] = {}
+
+# Configure logging: errors are visible in terminal AND written to a log file
+logging.basicConfig(
+    level=logging.WARNING,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[
+        logging.StreamHandler(),  # Print to terminal/stdout
+    ],
+)
+# Add file handler for persistent CoRAG error log
+_LOG_FILE = Path(__file__).parent.parent.parent / "corag_errors.log"
+try:
+    _file_handler = logging.FileHandler(str(_LOG_FILE), encoding="utf-8")
+    _file_handler.setLevel(logging.WARNING)
+    _file_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+    logging.getLogger().addHandler(_file_handler)
+except Exception:
+    pass  # If log file not writable, continue without file logging
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -250,12 +272,17 @@ def _start_corag_background_job(
                 "error": "",
             }
         except Exception as exc:
+            full_traceback = traceback.format_exc()
+            short_msg = f"{type(exc).__name__}: {exc}"
+            error_text = f"{short_msg}\n\nTraceback:\n{full_traceback}"
+            logger.exception("Co-RAG background job failed for turn_id=%s", turn_id)
             return {
                 "answer": "",
                 "confidence": None,
                 "total_rounds": 0,
                 "iterations": [],
-                "error": str(exc),
+                "error": error_text,
+                "error_short": short_msg,
             }
 
     future = _CORAG_EXECUTOR.submit(_job)
@@ -1545,11 +1572,14 @@ def main() -> None:
                                 )
                             except Exception as e:
                                 corag_err = e
-                                emit_live(f"Co-RAG gặp lỗi: {e}", state="error")
+                                corag_err_detail = traceback.format_exc()
+                                logger.exception("Co-RAG inline run failed for question=%s", original_query[:80])
+                                emit_live(f"Co-RAG gặp lỗi: {type(e).__name__}: {e}", state="error")
 
                     if co_rag_enabled and corag_status_slot is not None:
                         if corag_err:
-                            corag_status_slot.error(f"Co-RAG lỗi: {corag_err}")
+                            err_short = f"{type(corag_err).__name__}: {corag_err}"
+                            corag_status_slot.error(f"Co-RAG lỗi: {err_short}")
                         elif corag_ans:
                             corag_status_slot.success("Co-RAG đã hoàn tất")
                         elif rag_err:
@@ -1602,6 +1632,13 @@ def main() -> None:
                         emit_live("Đang chuẩn bị giao diện chọn kết quả RAG/Co-RAG để lưu...", state="done")
                         live_status.update(label="Hoàn tất xử lý RAG + Co-RAG", state="complete", expanded=False)
 
+                    # Build CoRAG error info for storage (include traceback if available)
+                    _corag_err_detail = locals().get("corag_err_detail", "")
+                    _corag_err_str = ""
+                    if corag_err:
+                        _short = f"{type(corag_err).__name__}: {corag_err}"
+                        _corag_err_str = f"{_short}\n\nTraceback:\n{_corag_err_detail}" if _corag_err_detail else _short
+
                     pending_payload = {
                         "question": original_query,
                         "rewritten_query": rewritten_query,
@@ -1627,7 +1664,7 @@ def main() -> None:
                                 for iteration in (corag_ans.iterations if corag_ans else [])
                             ],
                             "error": (
-                                str(corag_err)
+                                _corag_err_str
                                 if corag_err
                                 else (
                                     "Co-RAG không trả về kết quả hoàn chỉnh. Bạn có thể lưu RAG hoặc hỏi lại."
@@ -1724,7 +1761,22 @@ def main() -> None:
                     corag_error = str(corag_data.get("error", "")).strip()
                     corag_answer = str(corag_data.get("answer", "")).strip()
                     if corag_error:
-                        st.error(f"Lỗi Co-RAG: {corag_error}")
+                        # Split error: first line = short summary, rest = traceback detail
+                        _err_lines = corag_error.splitlines()
+                        _err_summary = _err_lines[0] if _err_lines else corag_error
+                        _has_traceback = len(_err_lines) > 1
+                        st.error(f"❌ Co-RAG gặp lỗi: {_err_summary}")
+                        # Show actionable hints for common errors
+                        _err_lower = _err_summary.lower()
+                        if "connection" in _err_lower or "ollama" in _err_lower or "refused" in _err_lower:
+                            st.warning("💡 Kiểm tra Ollama đang chạy: `ollama serve` và model đã được pull.")
+                        elif "timeout" in _err_lower or "timed out" in _err_lower:
+                            st.warning("💡 Ollama timeout — model đang quá tải. Thử dùng model nhẹ hơn hoặc chờ rồi thử lại.")
+                        elif "memory" in _err_lower or "oom" in _err_lower or "1455" in _err_lower:
+                            st.warning("💡 Thiếu RAM/VRAM. Hãy đóng bớt ứng dụng hoặc tăng Virtual Memory của Windows.")
+                        if _has_traceback:
+                            with st.expander("🔍 Chi tiết lỗi đầy đủ (để debug)", expanded=False):
+                                st.code(corag_error, language="text")
                     elif corag_answer:
                         st.success(f"Hoàn tất (Trải qua {int(corag_data.get('total_rounds', 0))} vòng)")
                         st.markdown(f"**Câu trả lời:**\n\n{corag_answer}")

@@ -41,6 +41,17 @@ def answer_without_footer(answer_text: str) -> str:
     return answer_text.split("---", 1)[0].strip()
 
 
+_OCR_NOISE_PREFIXES_RE = re.compile(
+    r"\[Nội dung (?:từ ảnh|bổ sung từ ảnh UI|quét toàn trang|hình ảnh)\]:\s*",
+    re.IGNORECASE,
+)
+
+
+def clean_ocr_prefixes_from_context(text: str) -> str:
+    """Remove OCR noise marker lines (e.g. [Nội dung từ ảnh]:) from context text."""
+    return _OCR_NOISE_PREFIXES_RE.sub("", text)
+
+
 def build_chat_history_context(chat_history: list[dict] | None, max_turns: int = 4) -> str:
     if not chat_history:
         return ""
@@ -141,7 +152,9 @@ def build_corag_final_prompt(
     document_overview: str = "",
     chat_history: list[dict] | None = None,
 ) -> str:
-    context_text = "\n\n".join(contexts)
+    # Strip OCR noise markers so the final LLM sees clean text.
+    cleaned_contexts = [clean_ocr_prefixes_from_context(c) for c in contexts]
+    context_text = "\n\n".join(cleaned_contexts)
     history_context = build_chat_history_context(chat_history)
     history_text = f"Lịch sử hội thoại liên quan:\n{history_context}\n\n" if history_context else ""
     doc_overview_text = f"Tổng quan tài liệu:\n{document_overview}\n\n" if document_overview else "" 
@@ -153,7 +166,8 @@ def build_corag_final_prompt(
             "Hãy trả lời đầy đủ, có giải thích rõ ràng, không trả lời quá ngắn hoặc chỉ 1 câu nếu ngữ cảnh cho phép.\n"
             "Nếu câu hỏi có nhiều ý, hãy tách thành các gạch đầu dòng hoặc từng đoạn riêng để người đọc dễ theo dõi.\n"
             "Nêu kết luận chính trước, sau đó giải thích ngắn gọn cơ sở từ ngữ cảnh.\n"
-            "TUYỆT ĐỐI KHÔNG lặp lại nguyên văn toàn bộ nội dung và KHÔNG tự bịa ra thông tin ngoài ngữ cảnh. Trình bày trung thực, chính xác.\n\n"
+            "TUYỆT ĐỐI KHÔNG lặp lại nguyên văn toàn bộ nội dung và KHÔNG tự bịa ra thông tin ngoài ngữ cảnh. Trình bày trung thực, chính xác.\n"
+            "KHÔNG lặp lại ý đã nêu; mỗi luận điểm chỉ xuất hiện một lần, tránh liệt kê trùng nội dung với số thứ tự khác nhau.\n\n"
             f"{doc_overview_text}"
             f"{history_text}"
             f"NGỮ CẢNH TÀI LIỆU:\n{context_text}\n\n"

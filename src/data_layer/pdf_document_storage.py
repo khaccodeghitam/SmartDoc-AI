@@ -224,7 +224,7 @@ def load_pdf_advanced(path: str | Path) -> List[Document]:
                             if image_bytes and len(image_bytes) > 500:
                                 img = Image.open(io.BytesIO(image_bytes))
                                 ocr_res = pytesseract.image_to_string(img, lang="vie").strip()
-                                if ocr_res and len(ocr_res) > 5:
+                                if ocr_res and len(ocr_res) >= 3:
                                     page_elements.append({
                                         "y0": bbox[1], "y1": bbox[3], "x": bbox[0], "x1": bbox[2],
                                         "group": group,
@@ -242,7 +242,7 @@ def load_pdf_advanced(path: str | Path) -> List[Document]:
                         if len(image_bytes) > 1000:
                             img = Image.open(io.BytesIO(image_bytes))
                             ocr_res = pytesseract.image_to_string(img, lang="vie").strip()
-                            if ocr_res and len(ocr_res) > 10:
+                            if ocr_res and len(ocr_res) >= 3:
                                 page_elements.append({
                                     "y0": page_height / 2, "y1": page_height / 2 + 5, 
                                     "x": 0, "x1": page_width, "group": 0,
@@ -256,7 +256,7 @@ def load_pdf_advanced(path: str | Path) -> List[Document]:
                         pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))
                         img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples) 
                         full_page_ocr = pytesseract.image_to_string(img, lang="vie").strip()
-                        if len(full_page_ocr) > 20:
+                        if len(full_page_ocr) >= 10:
                             page_elements.append({
                                 "y0": 0, "y1": page_height, "x": 0, "x1": page_width, "group": 0,
                                 "content": f"\n[Nội dung quét toàn trang]:\n{full_page_ocr}"
@@ -452,12 +452,37 @@ def load_docx(path: str | Path) -> List[Document]:
                     try:
                         blip_ids = re.findall(r'r:embed="([^"]+)"', run.element.xml)
                         for rId in blip_ids:
+                            if rId not in doc.part.related_parts:
+                                continue
                             image_part = doc.part.related_parts[rId] 
                             img = Image.open(io.BytesIO(image_part.blob))
                             ocr_res = pytesseract.image_to_string(img, lang="vie").strip()
-                            if ocr_res and len(ocr_res) > 15:
+                            if ocr_res and len(ocr_res) >= 5:
                                 full_content_parts.append(f"\n[Nội dung hình ảnh]:\n{ocr_res}\n")
-                    except: pass
+                            elif ocr_res:
+                                full_content_parts.append(f"\n[Nội dung hình ảnh]:\n{ocr_res}\n")
+                    except FileNotFoundError:
+                        import logging
+                        logging.getLogger(__name__).error("Tesseract not found")
+                    except Exception as e:
+                        import logging
+                        logging.getLogger(__name__).warning(f"OCR failed: {e}")
+
+        # --- PHƯƠNG PHÁP 2: TÌM ẢNH TỪ RELATIONSHIPS (header, footer, textbox) ---
+        try:
+            for rel in doc.part.rels.values():
+                if "image" in rel.target_ref:
+                    try:
+                        image_part = rel.target_part
+                        if hasattr(image_part, 'blob') and len(image_part.blob) > 500:
+                            img = Image.open(io.BytesIO(image_part.blob))
+                            ocr_res = pytesseract.image_to_string(img, lang="vie").strip()
+                            if ocr_res and len(ocr_res) >= 5:
+                                full_content_parts.append(f"\n[Nội dung hình ảnh]:\n{ocr_res}\n")
+                    except:
+                        pass
+        except:
+            pass
 
         # --- QUÉT BẢNG BIỂU WORD ---
         for table in doc.tables:

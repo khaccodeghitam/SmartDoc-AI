@@ -22,6 +22,17 @@ from src.utils import clean_generated_answer, source_name_from_path
 
 _SUFFICIENT_SIGNAL = "SUFFICIENT"
 
+# OCR noise prefixes that confuse the sufficiency-check LLM.
+_OCR_NOISE_PREFIXES = (
+    "[Nội dung từ ảnh]:",
+    "[Nội dung bổ sung từ ảnh UI]:",
+    "[Nội dung quét toàn trang]:",
+    "[Nội dung hình ảnh]:",
+)
+
+# Maximum characters per chunk sent to the sufficiency LLM (keeps prompt tight).
+_SUFFICIENCY_CHUNK_MAX_CHARS = 600
+
 
 @dataclass
 class CoRAGIteration:
@@ -129,8 +140,36 @@ class CoRAGChainManager:
                 seen.add(chunk)
         return result
 
+    @staticmethod
+    def _clean_chunk_for_sufficiency(chunk: str) -> str:
+        """Strip OCR noise headers and truncate so the sufficiency prompt stays concise."""
+        text = chunk
+        for prefix in _OCR_NOISE_PREFIXES:
+            # Remove the noisy prefix line and keep only the OCR text that follows.
+            idx = text.find(prefix)
+            while idx != -1:
+                end_of_prefix = idx + len(prefix)
+                # Find next newline after the prefix and remove just the label line
+                next_nl = text.find("\n", end_of_prefix)
+                if next_nl != -1:
+                    text = text[:idx] + text[next_nl:]
+                else:
+                    text = text[:idx]
+                idx = text.find(prefix)
+        # Truncate to keep the prompt manageable
+        text = text.strip()
+        if len(text) > _SUFFICIENCY_CHUNK_MAX_CHARS:
+            text = text[:_SUFFICIENCY_CHUNK_MAX_CHARS] + "..."
+        return text
+
     def _assess_sufficiency(self, question: str, accumulated_context: list[str]) -> str:
-        prompt = build_corag_sufficiency_check_prompt(question=question, contexts=accumulated_context)
+        # Clean each chunk to remove OCR noise before feeding to the sufficiency LLM.
+        cleaned_contexts = [
+            self._clean_chunk_for_sufficiency(chunk)
+            for chunk in accumulated_context
+            if chunk.strip()
+        ]
+        prompt = build_corag_sufficiency_check_prompt(question=question, contexts=cleaned_contexts)
         return self.model_engine.generate(prompt=prompt, question=question).strip()
 
     @staticmethod
@@ -224,8 +263,11 @@ class CoRAGChainManager:
                 break
 
             sub_query = _extract_subquery(assessment, fallback=retrieval_text)
-            # Keep retrieval anchored to the original question to reduce topic drift.
-            anchored_query = f"{question_text}\n{sub_query}".strip()
+            # Anchor the retrieval query to the ORIGINAL question text so that
+            # resolve_effective_source_filter (inside search_similar_chunks) does
+            # NOT get confused by keywords in the sub_query that happen to match
+            # a file name, causing it to auto-restrict the source filter.
+            anchored_query = f"{question_text} {sub_query}".strip()
             self._notify_progress(
                 progress_callback,
                 f"Vòng {round_num}: đang mở rộng truy xuất với sub-query mới...",

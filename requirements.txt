@@ -15,3 +15,4 @@ python-dotenv
 ollama
 pytesseract
 Pillow
+python-pptx

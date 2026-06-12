@@ -49,22 +49,47 @@ def keyword_overlap_score(query: str, text: str) -> float:
 
 def _normalize_segment_key(text: str) -> str:
     cleaned = re.sub(r"\s+", " ", (text or "").strip().lower())
+    # Remove leading list markers: numbers, bullets, hyphens, parentheses
     cleaned = re.sub(r"^[\-\*•\d\)\.(\s]+", "", cleaned)
+    # Remove non-word chars
     cleaned = re.sub(r"[\W_]+", " ", cleaned, flags=re.UNICODE)
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
+def _similarity_ratio(a: str, b: str) -> float:
+    """Compute simple character-level similarity ratio between two strings.
+    Returns a value in [0.0, 1.0]. Uses longest common subsequence length approximation
+    via counting common tokens to avoid O(n^2) char comparison on long strings.
+    """
+    tokens_a = set(a.split())
+    tokens_b = set(b.split())
+    if not tokens_a or not tokens_b:
+        return 0.0
+    intersection = tokens_a & tokens_b
+    union = tokens_a | tokens_b
+    return len(intersection) / len(union)
+
+
 def _dedupe_repeated_answer_segments(text: str) -> str:
-    """Remove repeated bullets/paragraphs while preserving first occurrence order."""
+    """Remove repeated bullets/paragraphs while preserving first occurrence order.
+
+    Handles two cases:
+    1. Exact-key duplicates (after normalizing away numbering/punctuation).
+    2. Near-duplicate paragraphs: segments with token-level Jaccard similarity >= 0.82
+       are treated as duplicates (catches LLM re-phrasing of same point with diff number).
+    """
     if not text:
         return text
 
     lines = text.splitlines()
     deduped_lines: list[str] = []
-    seen_bullets: set[str] = set()
-    seen_paragraphs: set[str] = set()
+    seen_bullet_keys: set[str] = set()
+    # Store normalized keys for near-duplicate detection of paragraphs
+    seen_paragraph_keys: list[str] = []
 
     bullet_pattern = re.compile(r"^\s*(?:\d+[\.)]|[-*•])\s+(.+)$")
+    # Similarity threshold: 0.82 catches clear paraphrases but avoids false positives
+    _NEAR_DUP_THRESHOLD = 0.82
 
     for line in lines:
         stripped = line.strip()
@@ -76,18 +101,42 @@ def _dedupe_repeated_answer_segments(text: str) -> str:
         if bullet_match:
             bullet_content = bullet_match.group(1).strip()
             key = _normalize_segment_key(bullet_content)
-            if key and key in seen_bullets:
+            if not key:
+                deduped_lines.append(line)
                 continue
-            if key:
-                seen_bullets.add(key)
+            # Exact duplicate check
+            if key in seen_bullet_keys:
+                continue
+            # Near-duplicate check against already-seen bullet keys
+            is_near_dup = any(
+                _similarity_ratio(key, seen_key) >= _NEAR_DUP_THRESHOLD
+                for seen_key in seen_bullet_keys
+                if abs(len(key) - len(seen_key)) <= max(10, len(key) // 3)
+            )
+            if is_near_dup:
+                continue
+            seen_bullet_keys.add(key)
             deduped_lines.append(line)
             continue
 
         paragraph_key = _normalize_segment_key(stripped)
-        if len(paragraph_key) >= 40 and paragraph_key in seen_paragraphs:
+        if len(paragraph_key) < 40:
+            # Short lines (headings, labels) — keep, no dedup
+            deduped_lines.append(line)
             continue
-        if len(paragraph_key) >= 40:
-            seen_paragraphs.add(paragraph_key)
+
+        # Exact duplicate check
+        if paragraph_key in seen_paragraph_keys:
+            continue
+        # Near-duplicate check
+        is_near_dup = any(
+            _similarity_ratio(paragraph_key, seen_key) >= _NEAR_DUP_THRESHOLD
+            for seen_key in seen_paragraph_keys
+            if abs(len(paragraph_key) - len(seen_key)) <= max(15, len(paragraph_key) // 3)
+        )
+        if is_near_dup:
+            continue
+        seen_paragraph_keys.append(paragraph_key)
         deduped_lines.append(line)
 
     compact = "\n".join(deduped_lines)
