@@ -53,9 +53,21 @@ class RAGChainManager:
             metadata = dict(getattr(doc, "metadata", {}) or {})
             source = str(metadata.get("source", ""))
             file_name = source_name_from_path(source) or "unknown"
+            file_type = str(metadata.get("file_type", "")).lower()
             page = metadata.get("page", metadata.get("page_number", "n/a"))
 
-            header = f"[Đoạn trích từ file: {file_name} | Trang: {page}]"
+            # For PPTX: show slide range if available
+            if file_type == "pptx":
+                slide_start = metadata.get("slide_start", page)
+                slide_end = metadata.get("slide_end", page)
+                if slide_start != slide_end:
+                    location = f"Slide {slide_start}-{slide_end}"
+                else:
+                    location = f"Slide {slide_start}"
+                header = f"[Đoạn trích từ file PowerPoint: {file_name} | {location}]"
+            else:
+                header = f"[Đoạn trích từ file: {file_name} | Trang: {page}]"
+
             contexts.append(f"{header}\n{content}".strip())
 
         return contexts

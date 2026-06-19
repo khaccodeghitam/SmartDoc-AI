@@ -1,7 +1,6 @@
 """Ollama LLM inference engine: invoke, fallback, Self-RAG scoring."""
 from __future__ import annotations
 
-import re
 import logging
 from dataclasses import dataclass, field
 
@@ -98,7 +97,7 @@ class OllamaInferenceEngine:
             base_url=OLLAMA_BASE_URL,
             temperature=self.temperature,
             num_gpu=99,
-            num_thread=4,
+            num_thread=6,  # Tăng từ 4→6 để tận dụng hết 6 CPU cores
             num_ctx=2560,
         )
 
@@ -108,7 +107,7 @@ class OllamaInferenceEngine:
             base_url=OLLAMA_BASE_URL,
             temperature=self.temperature,
             num_gpu=99,
-            num_thread=4,
+            num_thread=6,  # Tăng từ 4→6 để tận dụng hết 6 CPU cores
             num_ctx=2560,
         )
 
@@ -151,36 +150,13 @@ class OllamaInferenceEngine:
             raise
 
     def self_rag_confidence_score(self, query: str, answer: str, docs: list[Document]) -> int:
-        """Optimized Self-RAG: LLM evaluates its own answer against context quickly."""
+        """Heuristic-based Self-RAG scoring: không gọi LLM để tránh tốn thêm ~30-60s.
+        
+        Heuristic đã ổn định và đáng tin cậy vì dựa trên:
+        - Keyword overlap giữa câu hỏi và câu trả lời (query alignment)
+        - Keyword overlap giữa context và câu trả lời (grounding alignment)
+        - Độ dài câu trả lời (length score)
+        LLM 1.5b với prompt scoring ngắn không mang lại độ chính xác đáng kể hơn.
+        """
         context_text = _build_context_for_scoring(docs)
-        
-        # Super-short prompt to get only a number from LLM as fast as possible
-        fast_scoring_prompt = (
-            "Assessment Rule: Score 1-10 based on how well the answer matches the context.\n"
-            f"Context: {context_text[:600]}\n" # Use shorter context for faster CPU prefill
-            f"Question: {query}\n"
-            f"Answer: {answer}\n"
-            "Score (1-10 only):"
-        )
-        
-        try:
-            # We use the lighter scoring LLM but with extremely short output constraint
-            scoring_llm = self._get_scoring_llm() 
-            # Set small max_tokens if supported, or just rely on prompt
-            score_raw = str(scoring_llm.invoke(fast_scoring_prompt)).strip() 
-            matched = re.search(r"\d+", score_raw)
-            
-            # Extract and clamp the model score between 1 and 10
-            model_score = 7 
-            if matched:
-                try:
-                    model_score = max(1, min(10, int(matched.group())))
-                except ValueError:
-                    model_score = 7
-            
-            # Blend with heuristic for more stability
-            heuristic_score = _heuristic_confidence_score(query=query, answer=answer, context_text=context_text) # 
-            final_score = round((model_score * 0.4) + (heuristic_score * 0.6)) 
-            return max(1, min(10, final_score))
-        except Exception:
-            return _heuristic_confidence_score(query=query, answer=answer, context_text=context_text)
+        return _heuristic_confidence_score(query=query, answer=answer, context_text=context_text)

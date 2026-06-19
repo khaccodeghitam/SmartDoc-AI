@@ -81,17 +81,29 @@ def ingest_document(
     path_obj = Path(file_path)
     raw_docs = load_documents(path_obj, use_advanced_pdf=use_advanced_pdf)
 
-    
+    suffix = path_obj.suffix.lower()
+    if suffix == ".pptx":
+        # PPTX: each Document already contains a window of slides.
+        # Use a larger chunk_size so whole slide windows are kept together,
+        # and prioritise slide boundaries (\n\n) as split points.
+        effective_chunk_size = max(chunk_size * 2, 2000)
+        effective_overlap    = max(chunk_overlap, 200)
+        separators = ["\n\n", "\n", " ", ""]
+    else:
+        effective_chunk_size = chunk_size
+        effective_overlap    = chunk_overlap
+        separators = ["\n\n", " ", ""]
+
     splitter = RecursiveCharacterTextSplitter(
-        chunk_size=chunk_size,
-        chunk_overlap=chunk_overlap,
+        chunk_size=effective_chunk_size,
+        chunk_overlap=effective_overlap,
         length_function=len,
         is_separator_regex=False,
-        separators=["\n\n", " ", ""],
+        separators=separators,
     )
     chunks = splitter.split_documents(raw_docs)
 
-    chunks = _apply_manual_chunk_overlap(chunks, chunk_overlap)
+    chunks = _apply_manual_chunk_overlap(chunks, effective_overlap)
 
     chunks = enrich_chunks_metadata(chunks, path_obj)
 

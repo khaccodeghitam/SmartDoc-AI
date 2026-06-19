@@ -1,4 +1,4 @@
-"""PDF/DOCX document loading, saving, and raw text extraction."""
+"""PDF/DOCX/TXT/MD/PPTX document loading, saving, and raw text extraction."""
 from __future__ import annotations
 
 import io
@@ -505,6 +505,124 @@ def load_pdf(path: str | Path) -> List[Document]:
     _, docs = _extract_pdfplumber_text(path)
     return docs
 
+def load_txt(path: str | Path) -> List[Document]:
+    """Load plain text (.txt) file."""
+    file_path = Path(path)
+    try:
+        text = file_path.read_text(encoding="utf-8", errors="replace").strip()
+        if not text:
+            return []
+        return [Document(page_content=text, metadata={"source": str(file_path), "file_type": "txt"})]
+    except Exception as e:
+        print(f"⚠️ load_txt failed: {e}")
+        return []
+
+
+def load_md(path: str | Path) -> List[Document]:
+    """Load Markdown (.md) file, returning plain text (markdown syntax preserved)."""
+    file_path = Path(path)
+    try:
+        text = file_path.read_text(encoding="utf-8", errors="replace").strip()
+        if not text:
+            return []
+        return [Document(page_content=text, metadata={"source": str(file_path), "file_type": "md"})]
+    except Exception as e:
+        print(f"⚠️ load_md failed: {e}")
+        return []
+
+
+def load_pptx(path: str | Path) -> List[Document]:
+    """Load PowerPoint (.pptx) file.
+
+    Strategy:
+    - Extract text from every slide (shapes, tables, notes).
+    - If the file has many slides, group them into overlapping windows
+      (SLIDE_WINDOW slides each, with SLIDE_STEP step) so each Document
+      carries enough context for the LLM.
+    - If the file is short (few slides or little text), keep one Document per slide.
+    """
+    SLIDE_WINDOW = 3   # slides per document window
+    SLIDE_STEP   = 2   # step between windows (overlap = SLIDE_WINDOW - SLIDE_STEP)
+    MIN_CHARS_FOR_WINDOWING = 300  # total chars threshold to trigger windowing
+
+    file_path = Path(path)
+    try:
+        from pptx import Presentation  # python-pptx
+        prs = Presentation(str(file_path))
+
+        # --- Pass 1: Extract text per slide ---
+        slide_texts: list[tuple[int, str]] = []  # (slide_num, text)
+        for slide_num, slide in enumerate(prs.slides, start=1):
+            parts: list[str] = []
+            for shape in slide.shapes:
+                if shape.has_text_frame:
+                    for para in shape.text_frame.paragraphs:
+                        line = "".join(run.text for run in para.runs).strip()
+                        if line:
+                            parts.append(line)
+                if shape.has_table:
+                    for row in shape.table.rows:
+                        row_texts = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+                        if row_texts:
+                            parts.append(" | ".join(row_texts))
+            if slide.has_notes_slide:
+                notes_frame = slide.notes_slide.notes_text_frame
+                if notes_frame:
+                    notes_text = notes_frame.text.strip()
+                    if notes_text:
+                        parts.append(f"[Ghi chú slide {slide_num}]: {notes_text}")
+            slide_text = "\n".join(parts).strip()
+            if slide_text:
+                slide_texts.append((slide_num, slide_text))
+
+        if not slide_texts:
+            return []
+
+        total_chars = sum(len(t) for _, t in slide_texts)
+        n_slides = len(slide_texts)
+
+        # --- Pass 2: Decide grouping strategy ---
+        # For small files or very few slides, keep one Document per slide
+        if n_slides <= SLIDE_WINDOW or total_chars < MIN_CHARS_FOR_WINDOWING:
+            return [
+                Document(
+                    page_content=f"[Slide {snum}]\n{stext}",
+                    metadata={"source": str(file_path), "file_type": "pptx",
+                              "page": snum, "slide_start": snum, "slide_end": snum}
+                )
+                for snum, stext in slide_texts
+            ]
+
+        # For larger files: sliding-window grouping
+        documents: List[Document] = []
+        i = 0
+        while i < n_slides:
+            window = slide_texts[i: i + SLIDE_WINDOW]
+            start_slide = window[0][0]
+            end_slide   = window[-1][0]
+            combined_parts: list[str] = []
+            for snum, stext in window:
+                combined_parts.append(f"[Slide {snum}]\n{stext}")
+            combined_text = "\n\n".join(combined_parts).strip()
+            if combined_text:
+                documents.append(Document(
+                    page_content=combined_text,
+                    metadata={
+                        "source": str(file_path),
+                        "file_type": "pptx",
+                        "page": start_slide,          # for backward-compat display
+                        "slide_start": start_slide,
+                        "slide_end": end_slide,
+                    }
+                ))
+            i += SLIDE_STEP
+
+        return documents
+    except Exception as e:
+        print(f"⚠️ load_pptx failed: {e}")
+        return []
+
+
 def load_documents(path: str | Path, use_advanced_pdf: bool = False) -> List[Document]:
     file_path = Path(path)
     suffix = file_path.suffix.lower()
@@ -512,6 +630,12 @@ def load_documents(path: str | Path, use_advanced_pdf: bool = False) -> List[Doc
         return load_pdf_advanced(file_path) if use_advanced_pdf else load_pdf(file_path)
     if suffix == ".docx":
         return load_docx(file_path)
+    if suffix == ".txt":
+        return load_txt(file_path)
+    if suffix == ".md":
+        return load_md(file_path)
+    if suffix == ".pptx":
+        return load_pptx(file_path)
     raise ValueError(f"Unsupported: {suffix}")
 
 def save_uploaded_file(uploaded_file: Any, target_dir: Path = RAW_DIR) -> Path:

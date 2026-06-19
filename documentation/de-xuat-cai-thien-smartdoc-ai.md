@@ -22,14 +22,7 @@ Hiện tại hệ thống đã có luồng ingest và hỏi đáp, nhưng có th
 
 Việc này giúp người dùng hiểu hệ thống đang làm gì thay vì chỉ thấy spinner chung chung.
 
-
-
-
-
 ### thêm Nút ghim câu hỏi quan trọng.
-
-
-
 
 ---
 

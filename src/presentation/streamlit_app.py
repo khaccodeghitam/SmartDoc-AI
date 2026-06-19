@@ -698,7 +698,7 @@ def _to_user_error_message(exc: Exception, stage: str) -> str:
             "Hãy đóng bớt ứng dụng nặng hoặc tăng Virtual Memory (Paging File) của Windows, rồi ingest lại."
         )
     if "unsupported file type" in text:
-        return "Định dạng file không được hỗ trợ. Vui lòng dùng PDF hoặc DOCX."
+        return "Định dạng file không được hỗ trợ. Vui lòng dùng PDF, DOCX, TXT, MD hoặc PPTX."
     if "no chunks available" in text or "empty" in text:
         return "Không trích xuất được nội dung từ tài liệu. Hãy kiểm tra lại file đầu vào."
     if "permission" in text or "denied" in text:
@@ -970,8 +970,8 @@ def main() -> None:
 
         with st.expander("⚙️ Cấu hình hệ thống & Index", expanded=False):
             uploaded_files = st.file_uploader(
-                "Upload tài liệu PDF/DOCX (Có thể chọn nhiều file)",
-                type=["pdf", "docx"],
+                "Upload tài liệu (PDF, DOCX, TXT, MD, PPTX) - có thể chọn nhiều file",
+                type=["pdf", "docx", "txt", "md", "pptx"],
                 accept_multiple_files=True,
                 key=f"file_uploader_{st.session_state.get('active_session_id', 'new')}_{st.session_state.get('session_reset_counter', 0)}"
             )
@@ -1179,7 +1179,7 @@ def main() -> None:
                         )
                         st.rerun()
             else:
-                st.info("Chưa chọn tài liệu. Hãy upload PDF hoặc DOCX để bắt đầu.")
+                st.info("Chưa chọn tài liệu. Hãy upload PDF, DOCX, TXT, MD hoặc PPTX để bắt đầu.")
             
             st.markdown("---")
             _render_index_state()
