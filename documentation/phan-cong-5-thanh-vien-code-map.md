@@ -124,49 +124,44 @@ Buoc 5. UI hien thi:
 
 ---
 
-## 4) Bảng phân công 20 chức năng — 4 thành viên
+### 4) Bảng phân công 20 chức năng — 3 thành viên
 
 Nguyên tắc phân công:
 
-- Nhóm có 4 thành viên: `Thịnh`, `Tiến`, `Hạnh`, `Thiện`.
-- Mỗi thành viên đảm nhiệm 5 chức năng (tổng 20 chức năng).
+- Nhóm có 3 thành viên: `Thịnh`, `Hạnh`, `Thiện` (đã loại bỏ thành viên `Tiến`, chia đều 5 công việc của Tiến cho 3 thành viên còn lại).
+- Các thành viên đảm nhiệm từ 6 đến 7 chức năng để hoàn thành toàn bộ 20 chức năng của dự án.
 
-
-
-## Thịnh (5 chức năng — quan trọng nhất)
+## Thịnh (6 chức năng — Co-RAG, LLM & Embedder)
 
 - `src/application/corag_chain_manager.py::CoRAGChainManager` — triển khai, điều phối vòng truy xuất đa vòng và đánh giá đủ/không đủ.
 - `src/model_layer/ollama_inference_engine.py::OllamaInferenceEngine.generate` — tích hợp LLM, fallback và tối ưu gọi model.
 - `src/model_layer/ollama_inference_engine.py::self_rag_confidence_score` — triển khai Self-RAG scoring và tối ưu prompt chấm điểm.
 - `src/data_layer/faiss_vector_store.py::search_similar_chunks` — tối ưu tìm kiếm hybrid (FAISS + BM25) và rerank.
 - `src/application/prompt_engineering.py::build_corag_final_prompt` & `build_rag_prompt` — đảm bảo ràng buộc ngôn ngữ, anti-repetition, và cấu trúc trả lời.
+- `src/data_layer/multilingual_mpnet_embeddings.py::build_embedder` — cấu hình embedder đa ngôn ngữ (nhận bàn giao từ Tiến).
 
-
-## Tiến (5 chức năng — backend ingestion & embeddings)
-
-- `src/application/document_processing_pipeline.py::ingest_multiple_uploaded_files` — pipeline ingest nhiều file.
-- `src/data_layer/pdf_document_storage.py::save_uploaded_file` và `load_documents` — lưu/đọc file uploaded.
-- `src/data_layer/multilingual_mpnet_embeddings.py::build_embedder` — cấu hình embedder đa ngôn ngữ.
-- `src/data_layer/faiss_vector_store.py::build_and_save_faiss_index` & `update_faiss_index` — xây dựng/cập nhật index FAISS.
-- `src/application/document_processing_pipeline.py::ingest_document` — chiến lược chunking và enrich metadata.
-
-
-## Thiện (5 chức năng — retrieval, rerank, conversation flow)
+## Thiện (7 chức năng — RAG, Retrieval, Rerank & Ingest strategy)
 
 - `src/application/rag_chain_manager.py::RAGChainManager.ask` — luồng Basic RAG, tạo prompt 1-shot và thu thập contexts.
 - `src/data_layer/faiss_vector_store.py::rerank_docs` — cross-encoder re-ranking và balance by source.
 - `src/data_layer/faiss_vector_store.py::search_vector_only_chunks` — baseline vector-only retrieval.
 - `src/application/query_rewriter.py::rewrite_query_with_history` & `is_follow_up_query` — xử lý truy vấn hội thoại + rewrite.
 - `src/model_layer/ollama_inference_engine.py::_heuristic_confidence_score` (hỗ trợ đánh giá và blending điểm).
+- `src/data_layer/faiss_vector_store.py::build_and_save_faiss_index` & `update_faiss_index` — xây dựng/cập nhật index FAISS (nhận bàn giao từ Tiến).
+- `src/application/document_processing_pipeline.py::ingest_document` — chiến lược chunking và enrich metadata (nhận bàn giao từ Tiến).
 
-
-## Hạnh (5 chức năng)
+## Hạnh (7 chức năng — UI/UX & Ingestion Flow)
 
 - `src/presentation/streamlit_app.py::_render_chat_sidebar` — UI sidebar, nút Clear History, Clear Vector Store (UI wiring và help text).
 - `src/presentation/streamlit_app.py::_append_chat` & `src/data_layer/conversation_store.py::save_persistent_history` — helper lưu chat (phần UI/UX, không core retrieval logic).
 - `src/presentation/streamlit_app.py::_render_sources` — render citation / nguồn (UI phần hiển thị nguồn trích dẫn).
- - `scripts/inspect_index.py` và các test helpers (`tests/test_rag_deterministic.py`) — chạy test cơ bản và script kiểm tra index.
- - Hỗ trợ test UI/Smoke: chạy Streamlit smoke test và xác nhận luồng Q&A (kiểm thử nhẹ, không chỉnh sửa docs).
+- `scripts/inspect_index.py` và các test helpers (`tests/test_rag_deterministic.py`) — chạy test cơ bản và script kiểm tra index.
+- Hỗ trợ test UI/Smoke: chạy Streamlit smoke test và xác nhận luồng Q&A (kiểm thử nhẹ, không chỉnh sửa docs).
+- `src/application/document_processing_pipeline.py::ingest_multiple_uploaded_files` — pipeline ingest nhiều file (nhận bàn giao từ Tiến).
+- `src/data_layer/pdf_document_storage.py::save_uploaded_file` và `load_documents` — lưu/đọc file uploaded (nhận bàn giao từ Tiến).
+
+Lưu ý trạng thái hiện tại: các module đều có code khung; phân công trên phản ánh các module đã tồn tại và đã được phân chia lại cho 3 thành viên sau khi loại bỏ Tiến.
+��n luồng Q&A (kiểm thử nhẹ, không chỉnh sửa docs).
 
 
 Lưu ý trạng thái hiện tại: các module đều có code khung; phân công trên phản ánh các module đã tồn tại. Nếu bạn muốn swap task giữa thành viên (ví dụ Thịnh thêm nhiệm vụ rerank), mình sẽ điều chỉnh nhanh theo yêu cầu.

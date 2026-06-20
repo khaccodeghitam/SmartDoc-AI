@@ -118,6 +118,18 @@ Hiểu ngắn gọn: Hybrid = vừa hiểu ý, vừa bám từ khóa, nên thư�
 
 ---
 
+## Vector-only Baseline là gì và có tác dụng gì?
+
+**Vector-only Baseline** là phương thức tìm kiếm chỉ sử dụng duy nhất Vector Search (tìm theo ý nghĩa/ngữ nghĩa của câu hỏi nhờ mô hình Embedding chuyển đổi câu thành các dãy số) mà không kết hợp thêm tìm kiếm từ khóa (BM25) hay các thuật toán tối ưu hóa phức tạp.
+
+**Tác dụng cụ thể:**
+- **Làm hệ quy chiếu (Baseline):** Đóng vai trò làm "mốc so sánh cơ bản" để bạn đối chiếu xem khi nâng cấp lên phương pháp tìm kiếm nâng cao (Hybrid + CrossEncoder) thì kết quả tìm kiếm được cải thiện, chính xác hơn bao nhiêu.
+- **Đánh giá mô hình Embedding:** Giúp kiểm tra xem mô hình embedding đang dùng có tự hiểu ngữ nghĩa tốt không khi đứng độc lập.
+- **Nhanh và nhẹ:** Tìm kiếm vector thuần túy thường có tốc độ xử lý nhanh hơn do bỏ qua các bước xử lý từ khóa và kết hợp kết quả phức tạp.
+
+---
+
+
 ## 5) Build FAISS index là gì?
 
 Build FAISS index = tạo/cập nhật bộ chỉ mục FAISS từ các chunk vừa tách.
@@ -171,4 +183,15 @@ Bạn có file chapter2.pdf.
 
 ## 9) pipeline ingest là gì?
 - quy trình đưa tài liệu vào hệ thống tìm kiếm — gồm lưu file thô, tách thành chunk, enrich metadata, sinh embedding và lưu/ghi vào FAISS index. Mục đích: chuẩn hoá và tiền xử lý dữ liệu để retrieval nhanh, chính xác và có thể lọc theo nguồn/metadata.
+
+---
+
+## 10) Các tính năng/giao diện hỗ trợ đánh giá trong hệ thống:
+
+### So sánh chunk strategy (So sánh chiến lược chunk)
+- **Tác dụng:** Cho phép người dùng chạy thử nghiệm và đánh giá nhanh ảnh hưởng của các cấu hình phân mảnh tài liệu khác nhau (`chunk_size` và `chunk_overlap`) trên cùng một câu hỏi/truy vấn. Giúp dễ dàng lựa chọn được cấu hình tối ưu để tối đa hóa hiệu quả tìm kiếm.
+
+### Kết quả truy xuất (Retrieval Results)
+- **Tác dụng:** Hiển thị trực quan danh sách các phân đoạn văn bản liên quan nhất (`top-k chunks`), đi kèm với `metadata` và bản xem trước (`preview`) để người dùng dễ dàng đối chiếu. Ngoài ra, tính năng này còn cho phép chuyển đổi so sánh giữa các phương pháp truy xuất khác nhau (như phương pháp tối ưu hóa `Hybrid + CrossEncoder` đối chiếu với phương pháp cơ bản `Vector-only Baseline`).
+
 

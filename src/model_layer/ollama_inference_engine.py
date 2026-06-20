@@ -107,7 +107,7 @@ class OllamaInferenceEngine:
             base_url=OLLAMA_BASE_URL,
             temperature=self.temperature,
             num_gpu=99,
-            num_thread=6,  # Tăng từ 4→6 để tận dụng hết 6 CPU cores
+            num_thread=5,  # Tăng từ 4→6 để tận dụng hết 6 CPU cores
             num_ctx=2560,
         )
 
